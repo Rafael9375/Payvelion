@@ -1,0 +1,6 @@
+﻿@Payvelion_HostAddress = http://localhost:5033
+
+GET {{Payvelion_HostAddress}}/api/home/
+Accept: application/json
+
+###
