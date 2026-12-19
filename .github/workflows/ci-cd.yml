@@ -196,9 +196,11 @@ jobs:
     runs-on: [self-hosted, Windows, payvelion-deploy]
     timeout-minutes: 10
 
+    # PowerShell 7: lê os scripts gerados pelo runner (UTF-8 sem BOM) como
+    # UTF-8. O Windows PowerShell 5.1 os lê como ANSI e corrompe emojis/acentos.
     defaults:
       run:
-        shell: powershell
+        shell: pwsh
 
     env:
       ARTIFACT_NAME: ${{ needs.ci.outputs.artifact-name }}
@@ -206,6 +208,7 @@ jobs:
 
     steps:
       - name: ⬇️ Download Artifact
+        id: download
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.ci.outputs.artifact-name }}
@@ -277,9 +280,16 @@ jobs:
 
           Write-Output "✅ Todos os arquivos essenciais foram encontrados."
 
+      # ---------------------------------------------------------------
+      # 📋 DEPLOYMENT SUMMARY
+      # Etapa apenas informativa: uma falha aqui não invalida o deploy.
+      # Falhas no download, deploy ou validação continuam reprovando o job.
+      # ---------------------------------------------------------------
       - name: 📋 Deployment Summary
         if: always()
+        continue-on-error: true
         env:
+          DOWNLOAD_OUTCOME: ${{ steps.download.outcome }}
           DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
           VALIDATE_OUTCOME: ${{ steps.validate.outcome }}
         run: |
@@ -301,11 +311,18 @@ jobs:
             "| 📦 Artefato | $env:ARTIFACT_NAME |",
             "| 🖥️ Runner de destino | $env:RUNNER_NAME |",
             "| 📂 Diretório de deploy | ``$env:DEPLOY_PATH`` |",
+            "| ⬇️ Download do artefato | $(Get-StatusText $env:DOWNLOAD_OUTCOME) |",
             "| 🚀 Deploy | $(Get-StatusText $env:DEPLOY_OUTCOME) |",
             "| 🔍 Validação | $(Get-StatusText $env:VALIDATE_OUTCOME) |",
-            '',
-            '▶️ Para executar a API: `start.cmd` no diretório de deploy · Swagger em http://localhost:8080/swagger'
+            ''
           )
+
+          # Só orienta a execução quando o deploy foi validado com sucesso.
+          if ($env:VALIDATE_OUTCOME -eq 'success') {
+            $summary += '▶️ Para executar a API: `start.cmd` no diretório de deploy · Swagger em http://localhost:8080/swagger'
+          } else {
+            $summary += '⚠️ O deploy não foi concluído e validado. Verifique as etapas anteriores.'
+          }
 
           # UTF-8 sem BOM, para não corromper o resumo.
           [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, ($summary -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
