@@ -154,6 +154,9 @@ O repositório é público e o runner fica no computador do desenvolvedor:
 - Identificadores técnicos (ids, variáveis, jobs) em inglês; comentários explicativos em português.
 - Cada seção relevante (gatilhos, permissões, variáveis, concorrência, validação da release, CI, CD, artefatos, validação do deploy) é precedida por um bloco de comentário separador com uma breve descrição. Evite comentários redundantes.
 - Resumo da execução via `GITHUB_STEP_SUMMARY`, sem apresentar sucesso para etapas que falharam ou não foram executadas.
+- O resumo é apenas informativo: somente ele usa `continue-on-error: true`. Etapas de build, testes, deploy e validação nunca usam `continue-on-error`.
+- Steps no runner Windows usam `shell: pwsh` (PowerShell 7). Não use `shell: powershell` (Windows PowerShell 5.1): ele lê os scripts gerados pelo runner (UTF-8 sem BOM) como ANSI e corrompe emojis e acentos, podendo quebrar a interpretação do script.
+- Grave o `GITHUB_STEP_SUMMARY` em UTF-8 sem BOM.
 - Valide o YAML antes do commit.
 - Ao alterar a pipeline, atualize a seção "CI/CD" do `README.md`, este arquivo e, se a decisão mudar, registre uma nova ADR.
 
