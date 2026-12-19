@@ -1,0 +1,311 @@
+# =====================================================================
+# 🚀 PAYVELION CI/CD
+# Pipeline manual: compila, testa e publica a API no GitHub (CI) e
+# implanta exatamente o artefato gerado no runner local (CD).
+# Só implanta commits da main que possuam uma tag de release vX.Y.Z.
+# =====================================================================
+name: 🚀 Payvelion CI/CD
+
+run-name: 🚀 CI/CD · ${{ github.ref_name }} · ${{ github.sha }}
+
+# ---------------------------------------------------------------------
+# ⚡ TRIGGER
+# Execução exclusivamente manual (botão "Run workflow" na aba Actions).
+# Não há gatilhos automáticos de push, pull request, tag ou agendamento.
+# ---------------------------------------------------------------------
+on:
+  workflow_dispatch:
+
+# ---------------------------------------------------------------------
+# 🔐 PERMISSIONS
+# O GITHUB_TOKEN recebe apenas leitura do conteúdo do repositório.
+# ---------------------------------------------------------------------
+permissions:
+  contents: read
+
+# ---------------------------------------------------------------------
+# 🚦 CONCURRENCY
+# Impede execuções simultâneas: uma nova execução aguarda a atual
+# terminar, sem cancelá-la (evita deploys concorrentes no runner local).
+# ---------------------------------------------------------------------
+concurrency:
+  group: payvelion-ci-cd
+  cancel-in-progress: false
+
+# ---------------------------------------------------------------------
+# 🧩 VARIABLES
+# Valores compartilhados entre os jobs.
+# ---------------------------------------------------------------------
+env:
+  DOTNET_VERSION: '9.0.x'
+  SOLUTION_FILE: Payvelion.sln
+  APP_PROJECT: Payvelion.csproj
+  BUILD_CONFIGURATION: Release
+  DEPLOY_PATH: C:\PayvelionServer\Deploy
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+# ---------------------------------------------------------------------
+# 🔄 JOBS
+# CI (runner do GitHub) ➜ CD (runner local). O CD depende do sucesso da CI.
+# ---------------------------------------------------------------------
+jobs:
+
+  # ===================================================================
+  # 🧱 CONTINUOUS INTEGRATION
+  # Valida a release, compila, testa e publica a aplicação como artefato.
+  # ===================================================================
+  ci:
+    name: 🧱 CI · Build & Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      artifact-name: ${{ steps.artifact.outputs.name }}
+
+    steps:
+      - name: 📥 Checkout Source Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Histórico completo para que as tags de release fiquem disponíveis.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # ---------------------------------------------------------------
+      # 🏷️ RELEASE VALIDATION
+      # Garante que a execução parte da main e que o commit possui uma
+      # tag anotada no formato vMAJOR.MINOR.PATCH. Caso contrário, para.
+      # ---------------------------------------------------------------
+      - name: 🏷️ Validate Release Tag
+        id: release
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error title=Branch não permitida::A pipeline só pode ser executada a partir da main (recebido: $GITHUB_REF_NAME)."
+            exit 1
+          fi
+
+          # Somente tags anotadas (objecttype = tag) no padrão SemVer.
+          tag=$(git for-each-ref --points-at HEAD --format='%(objecttype) %(refname:short)' refs/tags \
+                | awk '$1 == "tag" { print $2 }' \
+                | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' \
+                | sort -V | tail -n 1 || true)
+
+          if [ -z "$tag" ]; then
+            echo "::error title=Release não versionada::O commit $GITHUB_SHA da main não possui uma tag anotada vMAJOR.MINOR.PATCH. Crie a tag da release antes de executar a pipeline."
+            exit 1
+          fi
+
+          echo "✅ Release $tag encontrada no commit $GITHUB_SHA."
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+      - name: ⚙️ Setup .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: 📦 Restore Dependencies
+        run: dotnet restore "$SOLUTION_FILE"
+
+      # A versão da release é gravada nos assemblies (rastreabilidade).
+      - name: 🔨 Build Solution
+        id: build
+        run: >
+          dotnet build "$SOLUTION_FILE"
+          --configuration "$BUILD_CONFIGURATION"
+          --no-restore
+          -p:Version=${{ steps.release.outputs.version }}
+
+      - name: 🧪 Run Unit Tests
+        id: test
+        run: >
+          dotnet test "$SOLUTION_FILE"
+          --configuration "$BUILD_CONFIGURATION"
+          --no-build
+          --verbosity normal
+
+      # ---------------------------------------------------------------
+      # 📦 ARTIFACT MANAGEMENT
+      # Publica somente a API (framework-dependent, sem apphost Linux),
+      # inclui o start.cmd e envia o resultado como artefato rastreável.
+      # ---------------------------------------------------------------
+      - name: 📁 Publish Application
+        run: |
+          dotnet publish "$APP_PROJECT" \
+            --configuration "$BUILD_CONFIGURATION" \
+            --no-build \
+            --output "$RUNNER_TEMP/publish" \
+            -p:UseAppHost=false \
+            -p:Version=${{ steps.release.outputs.version }}
+
+          cp deploy/start.cmd "$RUNNER_TEMP/publish/"
+
+      - name: 🏷️ Define Artifact Name
+        id: artifact
+        run: echo "name=payvelion-${{ steps.release.outputs.tag }}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: ⬆️ Upload Artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: ${{ runner.temp }}/publish
+          if-no-files-found: error
+          retention-days: 7
+
+      # Resumo da CI: mostra apenas o resultado real de cada etapa.
+      - name: 📋 CI Summary
+        if: always()
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          TEST_OUTCOME: ${{ steps.test.outcome }}
+          ARTIFACT_NAME: ${{ steps.artifact.outputs.name }}
+        run: |
+          status() {
+            case "$1" in
+              success)   echo "✅ Sucesso" ;;
+              failure)   echo "❌ Falhou" ;;
+              cancelled) echo "🚫 Cancelado" ;;
+              *)         echo "⏭️ Não executado" ;;
+            esac
+          }
+
+          {
+            echo "## 🧱 Continuous Integration"
+            echo ""
+            echo "| Item | Valor |"
+            echo "|---|---|"
+            echo "| 📌 Versão da release | ${RELEASE_TAG:-⚠️ não identificada} |"
+            echo "| 🌿 Branch | $GITHUB_REF_NAME |"
+            echo "| 🔖 Commit | \`$GITHUB_SHA\` |"
+            echo "| 🔨 Compilação | $(status "$BUILD_OUTCOME") |"
+            echo "| 🧪 Testes | $(status "$TEST_OUTCOME") |"
+            echo "| 📦 Artefato | ${ARTIFACT_NAME:-⏭️ não gerado} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ===================================================================
+  # 🚚 CONTINUOUS DELIVERY
+  # Executa somente no runner local (label payvelion-deploy), após a CI.
+  # Não faz checkout nem recompila: usa exatamente o artefato da CI.
+  # ===================================================================
+  cd:
+    name: 🚚 CD · Local Deploy
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Windows, payvelion-deploy]
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        shell: powershell
+
+    env:
+      ARTIFACT_NAME: ${{ needs.ci.outputs.artifact-name }}
+      RELEASE_VERSION: ${{ needs.ci.outputs.version }}
+
+    steps:
+      - name: ⬇️ Download Artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.ci.outputs.artifact-name }}
+          path: ${{ runner.temp }}\artifact
+
+      # ---------------------------------------------------------------
+      # 🚀 DEPLOY
+      # Valida o destino, limpa apenas o conteúdo do diretório de deploy
+      # (sem arquivos residuais) e copia o artefato. Não inicia a API.
+      # ---------------------------------------------------------------
+      - name: 🚀 Deploy Application
+        id: deploy
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+
+          $artifact = Join-Path $env:RUNNER_TEMP 'artifact'
+          $deploy   = $env:DEPLOY_PATH
+
+          # O destino precisa ser exatamente o diretório configurado e já existir.
+          if ($deploy -ne 'C:\PayvelionServer\Deploy' -or -not (Test-Path -LiteralPath $deploy -PathType Container)) {
+            Write-Output "::error title=Destino inválido::Diretório de deploy inexistente ou não permitido: $deploy"
+            exit 1
+          }
+
+          # Não substitui nada se o artefato estiver incompleto.
+          if (-not (Test-Path -LiteralPath (Join-Path $artifact 'Payvelion.dll'))) {
+            Write-Output "::error title=Artefato inválido::Payvelion.dll não encontrado no artefato baixado."
+            exit 1
+          }
+
+          # Links/junções dentro do destino poderiam apontar para fora dele.
+          $links = Get-ChildItem -LiteralPath $deploy -Recurse -Force |
+                   Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }
+          if ($links) {
+            Write-Output "::error title=Destino inseguro::O diretório de deploy contém links simbólicos ou junções. Remova-os manualmente."
+            exit 1
+          }
+
+          # Remove somente o conteúdo do diretório de deploy (versão anterior).
+          # Falha explicitamente se a API estiver em execução (arquivos em uso).
+          Get-ChildItem -LiteralPath $deploy -Force | Remove-Item -Recurse -Force
+
+          Copy-Item -Path (Join-Path $artifact '*') -Destination $deploy -Recurse -Force
+          Write-Output "✅ Release v$env:RELEASE_VERSION copiada para $deploy."
+
+      # ---------------------------------------------------------------
+      # 🔍 DEPLOYMENT VALIDATION
+      # Confere a presença dos arquivos essenciais para executar a API.
+      # ---------------------------------------------------------------
+      - name: 🔍 Validate Deployment
+        id: validate
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+
+          $required = @(
+            'Payvelion.dll',
+            'Payvelion.deps.json',
+            'Payvelion.runtimeconfig.json',
+            'appsettings.json',
+            'start.cmd'
+          )
+
+          $missing = $required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $env:DEPLOY_PATH $_)) }
+
+          if ($missing) {
+            Write-Output "::error title=Deploy incompleto::Arquivos ausentes em $($env:DEPLOY_PATH): $($missing -join ', ')"
+            exit 1
+          }
+
+          Write-Output "✅ Todos os arquivos essenciais foram encontrados."
+
+      - name: 📋 Deployment Summary
+        if: always()
+        env:
+          DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
+          VALIDATE_OUTCOME: ${{ steps.validate.outcome }}
+        run: |
+          function Get-StatusText([string] $outcome) {
+            switch ($outcome) {
+              'success'   { '✅ Sucesso' }
+              'failure'   { '❌ Falhou' }
+              'cancelled' { '🚫 Cancelado' }
+              default     { '⏭️ Não executado' }
+            }
+          }
+
+          $summary = @(
+            '## 🚚 Continuous Delivery',
+            '',
+            '| Item | Valor |',
+            '|---|---|',
+            "| 📌 Versão da release | v$env:RELEASE_VERSION |",
+            "| 📦 Artefato | $env:ARTIFACT_NAME |",
+            "| 🖥️ Runner de destino | $env:RUNNER_NAME |",
+            "| 📂 Diretório de deploy | ``$env:DEPLOY_PATH`` |",
+            "| 🚀 Deploy | $(Get-StatusText $env:DEPLOY_OUTCOME) |",
+            "| 🔍 Validação | $(Get-StatusText $env:VALIDATE_OUTCOME) |",
+            '',
+            '▶️ Para executar a API: `start.cmd` no diretório de deploy · Swagger em http://localhost:8080/swagger'
+          )
+
+          # UTF-8 sem BOM, para não corromper o resumo.
+          [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, ($summary -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
