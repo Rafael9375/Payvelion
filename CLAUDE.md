@@ -9,6 +9,103 @@ Instruções persistentes para implementações neste repositório. Visão geral
 - Não implemente nada fora do escopo pedido e evite abstrações desnecessárias.
 - Em caso de conflito ou ambiguidade entre padrões existentes, peça esclarecimento.
 - Se identificar uma inconsistência na estrutura existente, não a replique: comunique-a antes de propor alterações no padrão.
+- Toda alteração segue o fluxo de versionamento descrito em "Versionamento e Pull Requests".
+
+## Versionamento e Pull Requests
+
+Regras obrigatórias, aplicadas automaticamente a toda implementação, correção, refatoração ou alteração solicitada.
+
+### Branches principais
+
+- `main`: versão estável do projeto.
+- `develop`: branch de integração e validação das implementações.
+- Nunca faça commits diretamente na `main` ou na `develop`.
+- Nunca faça merges sem autorização explícita do desenvolvedor.
+- Nunca use force push, não descarte alterações locais e não configure regras de proteção de branches sem autorização.
+
+### Fluxo obrigatório
+
+1. Verifique se há alterações locais pendentes (`git status`). Se houver, não as descarte nem sobrescreva: peça orientação.
+2. Atualize a `main` com a versão remota.
+3. Crie a branch de trabalho a partir da `main` atualizada, nunca da `develop`.
+4. Nomeie a branch conforme o padrão abaixo.
+5. Implemente respeitando as regras deste arquivo.
+6. Execute as validações e testes aplicáveis (`dotnet build`, `dotnet test`).
+7. Faça o commit na branch de trabalho.
+8. Publique a branch no repositório remoto.
+9. Abra uma Pull Request direcionada à `develop`.
+10. Preencha a descrição (template em `.github/pull_request_template.md`) e atribua as labels aplicáveis.
+11. Informe o link da Pull Request ao desenvolvedor e aguarde a aprovação.
+
+A promoção da `develop` para a `main` ocorre somente por uma Pull Request específica, mediante solicitação ou autorização explícita do desenvolvedor.
+
+Se uma operação remota não puder ser realizada (autenticação, permissões ou ferramentas), informe o impedimento e não simule a execução.
+
+### Nomenclatura de branches
+
+Padrão: `<tipo>/<descricao-em-kebab-case>`.
+
+- Somente letras minúsculas, em inglês, com hífens separando as palavras.
+- Descrições curtas, objetivas e identificáveis. Evite nomes genéricos (`feat/update`, `fix/changes`, `feat/new-service`).
+- Sem datas ou identificadores numéricos desnecessários.
+
+| Prefixo | Finalidade |
+|---|---|
+| `feat` | Nova funcionalidade |
+| `fix` | Correção de bug |
+| `refactor` | Refatoração de código |
+| `config` | Alteração de configuração |
+| `test` | Implementação ou alteração de testes |
+| `docs` | Documentação |
+| `perf` | Otimização de desempenho |
+| `infra` | Infraestrutura |
+| `chore` | Manutenção técnica |
+| `ci` | CI/CD |
+
+Exemplos: `feat/payment-idempotency`, `fix/payment-validation`, `refactor/service-registration`, `infra/sql-server-setup`.
+
+### Commits
+
+Conventional Commits: `<tipo>(<escopo>): <descricao>`, com escopo opcional e descrição curta e objetiva em inglês.
+
+Exemplos: `feat(payment): implement idempotency`, `fix(payment): prevent invalid amounts`, `refactor(setup): simplify service registration`, `docs: update development workflow`.
+
+### Pull Requests
+
+- Título objetivo, preferencialmente no padrão Conventional Commits.
+- Descrição em português, concisa, seguindo o template `.github/pull_request_template.md`:
+  - **Objetivo**: finalidade da implementação e problema que resolve.
+  - **Alterações realizadas**: principais alterações.
+  - **Impactos** (quando aplicável): contratos e retrocompatibilidade, configuração, novas dependências, banco de dados, integrações externas, arquitetura, riscos ou impedimentos.
+  - **Validação**: testes e validações efetivamente executados, resultados e limitações.
+  - **ADRs**: ADRs relacionadas, quando existirem.
+- Não invente resultados de testes, impactos ou validações. Use apenas informações verificadas.
+
+### Labels
+
+Atribua à Pull Request todas as labels pertinentes às alterações efetivamente realizadas, e nenhuma sem justificativa. Preserve as labels existentes no repositório.
+
+| Label | Uso |
+|---|---|
+| `feature` | Nova funcionalidade |
+| `backward-compatible` | Alteração de contrato cuja retrocompatibilidade foi avaliada e preservada |
+| `breaking-change` | Quebra de compatibilidade |
+| `contract` | Alteração de contratos |
+| `config` | Alteração de configuração |
+| `bug` | Correção de bug |
+| `blocked` | Somente quando houver impedimento real ainda não resolvido |
+| `refactor` | Refatoração de código |
+| `integration` | Integração com API externa |
+| `database` | Banco de dados e persistência |
+| `security` | Segurança |
+| `performance` | Otimização de desempenho |
+| `observability` | Logs, métricas e rastreamento |
+| `tests` | Testes automatizados |
+| `documentation` | Documentação |
+| `architecture` | Alteração arquitetural |
+| `dependencies` | Alteração de dependências |
+| `ci-cd` | Automação de build e deploy |
+| `infrastructure` | Infraestrutura |
 
 ## Arquitetura
 

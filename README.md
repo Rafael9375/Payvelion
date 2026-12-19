@@ -36,6 +36,8 @@ As camadas `Service` e `BusinessRules` são expostas por interfaces (`I<Nome>Ser
 
 ```
 Payvelion/
+├── .github/
+│   └── pull_request_template.md       # Template de descrição das Pull Requests
 ├── Features/                          # Um diretório por serviço (vertical slices)
 │   └── Home/
 │       ├── BusinessRules/             # Regras de negócio (interface + implementação)
@@ -100,6 +102,24 @@ Em `Development`, o Swagger abre automaticamente no navegador (`/swagger`). Ao f
 ```bash
 dotnet test
 ```
+
+## Fluxo de desenvolvimento
+
+| Branch | Finalidade |
+|---|---|
+| `main` | Versão estável do projeto. |
+| `develop` | Integração e validação das implementações. |
+
+Não há commits diretos na `main` nem na `develop`:
+
+1. Toda alteração começa em uma branch criada a partir da `main` atualizada (nunca da `develop`).
+2. A branch é nomeada como `<tipo>/<descricao-em-kebab-case>`, em inglês e minúsculas. Tipos: `feat`, `fix`, `refactor`, `config`, `test`, `docs`, `perf`, `infra`, `chore`, `ci`. Exemplos: `feat/payment-idempotency`, `fix/payment-validation`.
+3. Os commits seguem o padrão Conventional Commits (`feat(payment): implement idempotency`).
+4. Após as validações e os testes, a branch é publicada e uma Pull Request é aberta para a `develop`, com a descrição do template `.github/pull_request_template.md` e as labels aplicáveis.
+5. O merge só ocorre após a aprovação do responsável.
+6. A promoção da `develop` para a `main` é feita por uma Pull Request específica, mediante autorização.
+
+As regras completas estão em `CLAUDE.md`, na seção "Versionamento e Pull Requests".
 
 ## Decisões arquiteturais (ADRs)
 
