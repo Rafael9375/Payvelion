@@ -166,6 +166,8 @@ cd C:\PayvelionServer\Runner\actions-runner
                    # Ctrl+C encerra
 ```
 
+**Pré-requisito:** PowerShell 7 (`pwsh`) instalado e acessível no PATH do usuário que executa o runner (os steps do CD usam `shell: pwsh`). Verifique com `pwsh -v`.
+
 ### 📦 Artefatos
 
 - Na execução do workflow, seção **Artifacts**: `payvelion-vX.Y.Z-<commit>` (mantido por 7 dias).
