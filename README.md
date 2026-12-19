@@ -1,8 +1,8 @@
-# Payvelion
+# 💳 Payvelion
 
 API REST em ASP.NET Core (.NET 9). No momento, expõe um único serviço de exemplo (`Home`), que serve de referência para os próximos serviços.
 
-## Arquitetura
+## 🏛️ Arquitetura
 
 **Vertical Slice Architecture**: o código é organizado por funcionalidade (serviço), e não por camada técnica global.
 
@@ -24,7 +24,7 @@ Controllers  ──►  Service  ──►  BusinessRules
 
 As camadas `Service` e `BusinessRules` são expostas por interfaces (`I<Nome>Service`, `I<Nome>BusinessRules`) e injetadas via construtor.
 
-## Tecnologias
+## 🧰 Tecnologias
 
 | Uso | Tecnologia |
 |---|---|
@@ -32,12 +32,18 @@ As camadas `Service` e `BusinessRules` são expostas por interfaces (`I<Nome>Ser
 | Documentação da API | `Microsoft.AspNetCore.OpenApi` (documento OpenAPI) + `Swashbuckle.AspNetCore.SwaggerUI` (interface Swagger) |
 | Testes | xUnit, NSubstitute, coverlet |
 
-## Estrutura do repositório
+## 📁 Estrutura do repositório
 
 ```
 Payvelion/
 ├── .github/
+│   ├── workflows/
+│   │   └── ci-cd.yml                  # Pipeline manual de CI/CD (GitHub Actions)
 │   └── pull_request_template.md       # Template de descrição das Pull Requests
+├── deploy/
+│   └── start.cmd                      # Executa a API publicada (incluído no artefato)
+├── docs/
+│   └── adr/                           # Decisões arquiteturais (ADRs)
 ├── Features/                          # Um diretório por serviço (vertical slices)
 │   └── Home/
 │       ├── BusinessRules/             # Regras de negócio (interface + implementação)
@@ -62,10 +68,11 @@ Payvelion/
 ├── Payvelion.http                     # Requisições de exemplo para testar os endpoints
 ├── Payvelion.sln                      # Solução (API + testes)
 ├── Program.cs                         # Ponto de entrada: apenas chama o Setup
-└── Setup.cs                           # Configuração central: DI, pipeline HTTP e Swagger
+├── Setup.cs                           # Configuração central: DI, pipeline HTTP e Swagger
+└── .gitattributes                     # Força quebras de linha CRLF nos scripts .cmd
 ```
 
-## Onde ficam as configurações
+## ⚙️ Onde ficam as configurações
 
 | O quê | Onde |
 |---|---|
@@ -76,7 +83,7 @@ Payvelion/
 | Perfis de execução (URLs, ambiente) | `Properties/launchSettings.json` |
 | Pacotes NuGet | `Payvelion.csproj` (API) e `Payvelion.Tests/Payvelion.Tests.csproj` (testes) |
 
-## Executando localmente
+## ▶️ Executando localmente
 
 **Pré-requisitos:** .NET SDK 9 e o certificado HTTPS de desenvolvimento confiável:
 
@@ -103,7 +110,7 @@ Em `Development`, o Swagger abre automaticamente no navegador (`/swagger`). Ao f
 dotnet test
 ```
 
-## Fluxo de desenvolvimento
+## 🌿 Fluxo de desenvolvimento
 
 | Branch | Finalidade |
 |---|---|
@@ -117,10 +124,86 @@ Não há commits diretos na `main` nem na `develop`:
 3. Os commits seguem o padrão Conventional Commits (`feat(payment): implement idempotency`).
 4. Após as validações e os testes, a branch é publicada e uma Pull Request é aberta para a `develop`, com a descrição do template `.github/pull_request_template.md` e as labels aplicáveis.
 5. O merge só ocorre após a aprovação do responsável.
-6. A promoção da `develop` para a `main` é feita por uma Pull Request específica, mediante autorização.
+6. A promoção da `develop` para a `main` é feita por uma Pull Request específica, com uma versão de release aprovada, mediante autorização.
 
 As regras completas estão em `CLAUDE.md`, na seção "Versionamento e Pull Requests".
 
-## Decisões arquiteturais (ADRs)
+## 🚀 CI/CD
 
-Ainda não há ADRs registradas. Quando houver, ficarão em `docs/adr/`.
+### 🎯 Objetivo
+
+Compilar, testar e publicar a API de forma padronizada (CI) e implantar exatamente o artefato gerado no ambiente local (CD), somente para versões de release da `main`.
+
+### 🔄 Fluxo
+
+```
+Run workflow (main)
+   │
+   ▼
+🧱 CI · GitHub (Ubuntu)                         🚚 CD · runner local (payvelion-deploy)
+   🏷️ valida tag vX.Y.Z ─► 📦 restore ─► 🔨 build    ⬇️ baixa o artefato
+   ─► 🧪 testes ─► 📁 publish ─► ⬆️ artefato  ──────►  🚀 substitui C:\PayvelionServer\Deploy
+                                                     🔍 valida arquivos ─► 📋 resumo
+```
+
+- Workflow: `.github/workflows/ci-cd.yml`, acionado **somente manualmente**.
+- O CD só roda se a CI terminar com sucesso, não recompila e não inicia a API.
+- Se o commit da `main` não tiver uma tag de release válida, a execução é interrompida.
+
+### ▶️ Executar o workflow
+
+1. Inicie o Self-Hosted Runner (abaixo).
+2. No GitHub: **Actions** → **🚀 Payvelion CI/CD** → **Run workflow** → branch `main` → **Run workflow**.
+3. Acompanhe o resumo da execução (versão, commit, build, testes, artefato e deploy).
+
+### 🖥️ Self-Hosted Runner
+
+O runner `payvelion-local` fica em `C:\PayvelionServer\Runner\actions-runner` e é controlado manualmente:
+
+```powershell
+cd C:\PayvelionServer\Runner\actions-runner
+.\run.cmd          # inicia (aguarda jobs enquanto a janela estiver aberta)
+                   # Ctrl+C encerra
+```
+
+### 📦 Artefatos
+
+- Na execução do workflow, seção **Artifacts**: `payvelion-vX.Y.Z-<commit>` (mantido por 7 dias).
+- Após o deploy: `C:\PayvelionServer\Deploy` (o conteúdo anterior é substituído).
+
+### 🚀 Executar a aplicação publicada
+
+A API deve estar parada durante o deploy. Para executá-la:
+
+```powershell
+C:\PayvelionServer\Deploy\start.cmd
+```
+
+### 🌐 Swagger
+
+Abre automaticamente em <http://localhost:8080/swagger>. Ao fechar a última aba, a API é encerrada.
+
+### 🏷️ Versionamento das releases
+
+[Semantic Versioning](https://semver.org/lang/pt-BR/) com tags Git anotadas `vMAJOR.MINOR.PATCH` (ex.: `v0.1.0`, `v1.2.3`):
+
+| Parte | Quando incrementar |
+|---|---|
+| `MAJOR` | Alterações incompatíveis com versões anteriores |
+| `MINOR` | Novas funcionalidades retrocompatíveis |
+| `PATCH` | Correções e melhorias retrocompatíveis |
+
+A versão é aprovada na Pull Request de promoção `develop` → `main`, e a tag é criada no commit de merge da `main`. Criar a tag não dispara a pipeline.
+
+### 🔐 Segurança
+
+- Sem gatilhos automáticos: o runner local só recebe jobs executados manualmente a partir da `main` versionada.
+- O job de CD não faz checkout do código e usa permissões mínimas (`contents: read`).
+- Actions externas fixadas por SHA completo.
+- Mantenha o runner desligado quando não estiver em uso. Em repositório público, é recomendado exigir aprovação para workflows de forks (Settings → Actions → General).
+
+## 📝 Decisões arquiteturais (ADRs)
+
+| ADR | Decisão |
+|---|---|
+| [0001](docs/adr/0001-manual-ci-cd-and-semantic-versioning.md) | CI/CD manual com runner local e versionamento semântico de releases |

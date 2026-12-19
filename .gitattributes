@@ -1,0 +1,2 @@
+# Scripts .cmd do Windows precisam de quebras de linha CRLF, inclusive quando versionados ou gerados no Linux (CI).
+*.cmd text eol=crlf
