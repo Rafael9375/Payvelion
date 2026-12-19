@@ -37,7 +37,7 @@ Regras obrigatórias, aplicadas automaticamente a toda implementação, correç�
 10. Preencha a descrição (template em `.github/pull_request_template.md`) e atribua as labels aplicáveis.
 11. Informe o link da Pull Request ao desenvolvedor e aguarde a aprovação.
 
-A promoção da `develop` para a `main` ocorre somente por uma Pull Request específica, mediante solicitação ou autorização explícita do desenvolvedor.
+A promoção da `develop` para a `main` ocorre somente por uma Pull Request específica, mediante solicitação ou autorização explícita do desenvolvedor, e sempre com uma versão de release definida (ver "Releases e versionamento semântico").
 
 Se uma operação remota não puder ser realizada (autenticação, permissões ou ferramentas), informe o impedimento e não simule a execução.
 
@@ -106,6 +106,56 @@ Atribua à Pull Request todas as labels pertinentes às alterações efetivament
 | `dependencies` | Alteração de dependências |
 | `ci-cd` | Automação de build e deploy |
 | `infrastructure` | Infraestrutura |
+
+## Releases e versionamento semântico
+
+Decisão registrada na ADR `0001-manual-ci-cd-and-semantic-versioning`.
+
+- Padrão: Semantic Versioning com tags Git **anotadas** no formato `vMAJOR.MINOR.PATCH` (ex.: `v0.1.0`).
+  - `MAJOR`: alterações incompatíveis. `MINOR`: funcionalidades retrocompatíveis. `PATCH`: correções e melhorias retrocompatíveis.
+- O versionamento de releases é independente das versões arquiteturais do planejamento de estudos.
+- Toda Pull Request de promoção `develop` → `main` possui uma versão de release:
+  1. Antes do merge, informe a versão atual (última tag), a versão proposta e a justificativa do incremento.
+  2. Solicite a autorização do desenvolvedor para a versão proposta.
+  3. Informe a versão no título ou na descrição da Pull Request de promoção.
+  4. Após o merge autorizado, crie a tag anotada exatamente no commit de merge da `main` (`git tag -a vX.Y.Z <sha> -m "Release vX.Y.Z"`) e envie-a ao remoto (`git push origin vX.Y.Z`).
+- Nunca crie tags de release em branches de implementação ou na `develop`.
+- Nunca sobrescreva, mova ou apague tags existentes.
+- Tags Git de versão não se confundem com labels de Pull Request.
+- Não crie GitHub Releases sem autorização.
+- A criação da tag não dispara a pipeline.
+
+## CI/CD
+
+- Pipeline única em `.github/workflows/ci-cd.yml`, acionada **exclusivamente** por `workflow_dispatch` (execução manual). Não adicione gatilhos automáticos (push, pull request, merge, tags ou agendamentos).
+- Não execute o workflow nem o deploy real sem autorização explícita do desenvolvedor.
+- Separação de responsabilidades:
+  - **CI** (runner hospedado pelo GitHub, Ubuntu): valida a release, restaura, compila em Release, testa, publica somente a API (framework-dependent, `UseAppHost=false`) e envia o artefato `payvelion-vX.Y.Z-<sha>`.
+  - **CD** (Self-Hosted Runner `payvelion-local`, label `payvelion-deploy`): depende da CI (`needs`), usa exatamente o artefato da CI, não faz checkout nem recompila, substitui o conteúdo de `C:\PayvelionServer\Deploy`, valida os arquivos essenciais e não inicia a aplicação.
+- A pipeline só prossegue a partir da `main` e de um commit com tag de release válida.
+- A execução manual da versão implantada é feita por `deploy/start.cmd` (incluído no artefato): ambiente `Development`, `http://localhost:8080`, Swagger em `/swagger`.
+- Não configure IIS, Docker, Windows Service, Agendador de Tarefas, health checks ou estratégias de rollback sem autorização.
+
+### Segurança do Self-Hosted Runner
+
+O repositório é público e o runner fica no computador do desenvolvedor:
+
+- Nunca execute código de Pull Requests (principalmente de forks) no runner local; o job de CD não faz checkout do repositório.
+- Permissões mínimas para o `GITHUB_TOKEN` (`contents: read`), declaradas no workflow.
+- Nenhum token, credencial ou informação sensível no YAML.
+- Actions externas referenciadas por SHA completo, com a versão correspondente em comentário (ex.: `uses: actions/checkout@<sha> # v7.0.1`).
+- Não execute scripts de fontes externas não confiáveis nem comandos com privilégios administrativos.
+- Não reinstale ou reconfigure o runner e não altere configurações de segurança do repositório ou da máquina sem autorização.
+- Operações de deploy em PowerShell validam o diretório de destino antes de remover arquivos e nunca removem nada fora de `C:\PayvelionServer\Deploy`.
+
+### Organização dos workflows
+
+- Emojis nos nomes do workflow, dos jobs e dos steps, com títulos curtos e intuitivos.
+- Identificadores técnicos (ids, variáveis, jobs) em inglês; comentários explicativos em português.
+- Cada seção relevante (gatilhos, permissões, variáveis, concorrência, validação da release, CI, CD, artefatos, validação do deploy) é precedida por um bloco de comentário separador com uma breve descrição. Evite comentários redundantes.
+- Resumo da execução via `GITHUB_STEP_SUMMARY`, sem apresentar sucesso para etapas que falharam ou não foram executadas.
+- Valide o YAML antes do commit.
+- Ao alterar a pipeline, atualize a seção "CI/CD" do `README.md`, este arquivo e, se a decisão mudar, registre uma nova ADR.
 
 ## Arquitetura
 
