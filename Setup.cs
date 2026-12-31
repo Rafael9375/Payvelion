@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Payvelion.Features.Home.BusinessRules;
 using Payvelion.Features.Home.Service;
+using Payvelion.Infrastructure.Correlation;
 
 namespace Payvelion;
 
@@ -22,8 +23,21 @@ public static class Setup
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
         services.AddControllers();
-        services.AddOpenApi();
+        services.AddOpenApi(options => options.AddOperationTransformer<CorrelationIdOperationTransformer>());
+        services.AddCorrelation();
         services.AddFeatures();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registra o contexto do CorrelationId. A interface resolve a mesma instância Scoped da classe concreta,
+    /// que é inicializada pelo <see cref="CorrelationIdMiddleware"/>.
+    /// </summary>
+    public static IServiceCollection AddCorrelation(this IServiceCollection services)
+    {
+        services.AddScoped<CorrelationContext>();
+        services.AddScoped<ICorrelationContext>(provider => provider.GetRequiredService<CorrelationContext>());
 
         return services;
     }
@@ -42,6 +56,9 @@ public static class Setup
 
     public static WebApplication UseApplicationPipeline(this WebApplication app)
     {
+        // Primeiro componente: o CorrelationId fica disponível para todos os componentes seguintes.
+        app.UseMiddleware<CorrelationIdMiddleware>();
+
         if (app.Environment.IsDevelopment())
         {
             app.UseSwaggerForDevelopment();

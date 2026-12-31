@@ -24,6 +24,12 @@ Controllers  ──►  Service  ──►  BusinessRules
 
 As camadas `Service` e `BusinessRules` são expostas por interfaces (`I<Nome>Service`, `I<Nome>BusinessRules`) e injetadas via construtor.
 
+Componentes transversais, que não pertencem a uma fatia, ficam em `Infrastructure/<Assunto>/` (ADR [0002](docs/adr/0002-correlation-id-middleware.md)).
+
+### 🔗 CorrelationId
+
+Toda requisição recebe um CorrelationId: o valor do header `X-Correlation-ID`, quando é um único GUID válido, ou um novo GUID. Ele é devolvido no header `X-Correlation-ID` da resposta, aparece nos logs da requisição e pode ser lido por injeção de `ICorrelationContext`. Detalhes em [docs/correlation-id.md](docs/correlation-id.md).
+
 ## 🧰 Tecnologias
 
 | Uso | Tecnologia |
@@ -43,7 +49,8 @@ Payvelion/
 ├── deploy/
 │   └── start.cmd                      # Executa a API publicada (incluído no artefato)
 ├── docs/
-│   └── adr/                           # Decisões arquiteturais (ADRs)
+│   ├── adr/                           # Decisões arquiteturais (ADRs)
+│   └── correlation-id.md              # Funcionamento e uso do CorrelationId
 ├── Features/                          # Um diretório por serviço (vertical slices)
 │   └── Home/
 │       ├── BusinessRules/             # Regras de negócio (interface + implementação)
@@ -52,12 +59,16 @@ Payvelion/
 │       │   └── Responses/             # Modelos de saída
 │       ├── Controllers/               # Endpoints HTTP
 │       └── Service/                   # Orquestração (interface + implementação)
+├── Infrastructure/                    # Componentes transversais (fora das fatias)
+│   └── Correlation/                   # CorrelationId: contexto Scoped e middleware
 ├── Payvelion.Tests/                   # Projeto de testes unitários
 │   ├── Features/
 │   │   └── Home/                      # Espelha Features/Home: um teste por camada
 │   │       ├── BusinessRules/
 │   │       ├── Controllers/
 │   │       └── Service/
+│   ├── Infrastructure/
+│   │   └── Correlation/               # Testes do contexto e do middleware de CorrelationId
 │   ├── Setup/                         # Testes da classe Setup (DI e ciclo de vida do Swagger)
 │   └── Payvelion.Tests.csproj         # Dependências de teste
 ├── Properties/
@@ -76,9 +87,10 @@ Payvelion/
 
 | O quê | Onde |
 |---|---|
-| Injeção de dependências | `Setup.cs` → `AddApplicationServices()` (serviços da aplicação) e `AddFeatures()` (dependências de cada serviço) |
-| Pipeline HTTP (HTTPS, autorização, controllers) | `Setup.cs` → `UseApplicationPipeline()` |
-| Swagger / OpenAPI | `Setup.cs` → ativo apenas em `Development` |
+| Injeção de dependências | `Setup.cs` → `AddApplicationServices()` (serviços da aplicação), `AddCorrelation()` (contexto do CorrelationId) e `AddFeatures()` (dependências de cada serviço) |
+| Pipeline HTTP (CorrelationId, HTTPS, autorização, controllers) | `Setup.cs` → `UseApplicationPipeline()` |
+| Logs (níveis e escopos no console) | `appsettings.json` → seção `Logging` |
+| Swagger / OpenAPI | `Setup.cs` → ativo apenas em `Development`; header `X-Correlation-ID` documentado em todas as operações pelo `CorrelationIdOperationTransformer` |
 | Configurações por ambiente | `appsettings.json` e `appsettings.{Ambiente}.json` |
 | Perfis de execução (URLs, ambiente) | `Properties/launchSettings.json` |
 | Pacotes NuGet | `Payvelion.csproj` (API) e `Payvelion.Tests/Payvelion.Tests.csproj` (testes) |
@@ -209,3 +221,4 @@ A versão é aprovada na Pull Request de promoção `develop` → `main`, e a ta
 | ADR | Decisão |
 |---|---|
 | [0001](docs/adr/0001-manual-ci-cd-and-semantic-versioning.md) | CI/CD manual com runner local e versionamento semântico de releases |
+| [0002](docs/adr/0002-correlation-id-middleware.md) | CorrelationId por requisição com middleware e contexto Scoped |

@@ -4,3 +4,10 @@ GET {{Payvelion_HostAddress}}/api/home/
 Accept: application/json
 
 ###
+
+# Reutiliza o CorrelationId informado: a resposta devolve o mesmo valor em X-Correlation-ID.
+GET {{Payvelion_HostAddress}}/api/home/
+Accept: application/json
+X-Correlation-ID: 3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d
+
+###
